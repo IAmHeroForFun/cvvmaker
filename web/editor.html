@@ -64,9 +64,22 @@
     </div>
 
     <div class="studio-nav-right">
+      <button id="btnJobMatcher" class="btn-ghost" title="Match resume keywords against a job description">
+        Job Matcher
+      </button>
+      <button id="btnVerbLibrary" class="btn-ghost" title="Browse & copy strong resume action verbs">
+        Action Verbs
+      </button>
+      <button id="btnNewBlank" class="btn-ghost" title="Start a fresh blank resume">
+        New Blank
+      </button>
       <button id="btnLoadSample" class="btn-ghost" title="Reset and load standard executive sample profile">
         Load Sample
       </button>
+      <button id="btnImportJson" class="btn-ghost" title="Load a local offline JSON draft">
+        Load JSON
+      </button>
+      <input type="file" id="inputImportJson" accept=".json,application/json" hidden />
       <button id="btnExportJson" class="btn-ghost" title="Export local offline JSON draft">
         Export JSON
       </button>
@@ -258,10 +271,10 @@
       <section id="secSkills" class="form-section-card">
         <div class="form-sec-header">
           <h2 class="form-sec-title">6. Core Competencies & Skills</h2>
-          <span class="form-sec-hint">Separated by commas</span>
+          <span class="form-sec-hint">One category per line (Category: Skills) or comma-separated</span>
         </div>
         <div class="form-group" style="margin-bottom:0;">
-          <input type="text" id="inSkills" class="form-input" placeholder="e.g. Product Strategy, Systems Architecture, React, TypeScript, Python, Heuristic Audits">
+          <textarea id="inSkills" class="form-textarea" rows="5" placeholder="e.g.&#10;Systems Administration: Windows Server, Active Directory, Linux&#10;Scripting & Automation: PowerShell, Bash, Python"></textarea>
           <div class="par-tip-box">
             <strong>💡 Keywords Tip:</strong> High-frequency keywords match modern Applicant Tracking Systems (ATS) indexing algorithms.
           </div>
@@ -306,6 +319,8 @@
         <button id="btnZoomOut" class="zoom-btn" title="Zoom Out">−</button>
         <span id="zoomLabel" class="zoom-label">100%</span>
         <button id="btnZoomIn" class="zoom-btn" title="Zoom In">+</button>
+        <span class="toolbar-divider"></span>
+        <span id="pageCountBadge" class="page-count-badge" title="Estimated A4 pages">~1 Page</span>
       </div>
 
       <!-- Scalable A4 Document Paper -->
@@ -324,6 +339,56 @@
     <button id="btnSwitchEdit" class="switch-btn active">✏️ Form Editor</button>
     <button id="btnSwitchPreview" class="switch-btn">👁️ Live Preview (A4)</button>
   </div>
+
+  <!-- =========================================================================
+       5. OFFLINE ADVISOR MODALS & TOASTS
+       ========================================================================= -->
+  <div id="modalJobMatcher" class="studio-modal-backdrop" hidden>
+    <div class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="jobMatcherTitle">
+      <div class="studio-modal-header">
+        <div>
+          <h3 id="jobMatcherTitle" class="studio-modal-title">Job Description Keyword Matcher</h3>
+          <p class="studio-modal-sub">100% offline ATS keyword comparison against your current resume.</p>
+        </div>
+        <button type="button" class="studio-modal-close" data-close-modal="modalJobMatcher" aria-label="Close">✕</button>
+      </div>
+      <div class="studio-modal-body">
+        <textarea id="inJobDescription" class="form-textarea" rows="6" placeholder="Paste the target job description here..."></textarea>
+        <div class="modal-actions-row">
+          <button type="button" id="btnRunJobMatch" class="btn-copper">Analyze Keywords</button>
+          <span id="jobMatchScorePill" class="match-score-pill" hidden></span>
+        </div>
+        <div id="jobMatchResults" class="job-match-results" hidden>
+          <div class="match-group">
+            <div class="match-group-label matched">Matched Keywords (<span id="matchedCount">0</span>)</div>
+            <div id="matchedKeywordsList" class="keyword-chip-wrap"></div>
+          </div>
+          <div class="match-group">
+            <div class="match-group-label missing">Missing Keywords (<span id="missingCount">0</span>)</div>
+            <div id="missingKeywordsList" class="keyword-chip-wrap"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalVerbLibrary" class="studio-modal-backdrop" hidden>
+    <div class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="verbLibraryTitle">
+      <div class="studio-modal-header">
+        <div>
+          <h3 id="verbLibraryTitle" class="studio-modal-title">Action Verbs Library</h3>
+          <p class="studio-modal-sub">Click any verb to copy it to your clipboard for stronger PAR/CAR bullets.</p>
+        </div>
+        <button type="button" class="studio-modal-close" data-close-modal="modalVerbLibrary" aria-label="Close">✕</button>
+      </div>
+      <div class="studio-modal-body">
+        <input type="text" id="inVerbSearch" class="form-input" placeholder="Search verbs (e.g. automate, resolve, deploy, lead)...">
+        <div id="verbCategoriesWrap" class="verb-categories-wrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script src="static/js/editor.js"></script>
 </body>

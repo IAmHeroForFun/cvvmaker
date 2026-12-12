@@ -123,6 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initMobileViewSwitch();
   initPDFExport();
   initDOCXExport();
+  initAdvisors();
   
   // Populate form with current state
   populateFormFromState();
@@ -280,19 +281,57 @@ function initDynamicListManagers() {
   });
 }
 
+function moveArrayItem(arr, idx, delta, rerender) {
+  const nextIdx = idx + delta;
+  if (!Array.isArray(arr) || nextIdx < 0 || nextIdx >= arr.length) return;
+  const [item] = arr.splice(idx, 1);
+  arr.splice(nextIdx, 0, item);
+  rerender();
+  handleDataChange();
+}
+
+function renderCardActionsHtml(prefix, idx, total) {
+  return `
+    <div class="item-card-actions">
+      <button type="button" class="btn-move-item" data-move-up-${prefix}="${idx}" ${idx === 0 ? 'disabled' : ''} title="Move Up">▲</button>
+      <button type="button" class="btn-move-item" data-move-down-${prefix}="${idx}" ${idx === total - 1 ? 'disabled' : ''} title="Move Down">▼</button>
+      <button type="button" class="btn-remove-item" data-remove-${prefix}="${idx}">✕ Remove</button>
+    </div>
+  `;
+}
+
+function evaluateBulletsQuality(highlights) {
+  const bullets = (highlights || []).map(b => b.trim()).filter(Boolean);
+  if (bullets.length === 0) {
+    return { text: 'Add 2–4 action-oriented bullets with measurable metrics (%, $, numbers).', good: false };
+  }
+  const weakOpeners = /^(responsible for|worked on|helped with|assisted with|duties included|tasked with)\b/i;
+  const weakCount = bullets.filter(b => weakOpeners.test(b)).length;
+  const metricCount = bullets.filter(b => /[\d%$+]|zero-touch|sla/i.test(b)).length;
+  if (weakCount > 0) {
+    return { text: `PAR/CAR Tip: ${weakCount} bullet(s) start with passive phrasing ("Responsible for / Worked on"). Start with a strong action verb.`, good: false };
+  }
+  if (metricCount === 0) {
+    return { text: 'PAR/CAR Tip: Add at least one quantifiable result (e.g., %, time saved, SLA, count) to boost ATS impact.', good: false };
+  }
+  return { text: `Strong PAR/CAR bullets (${metricCount}/${bullets.length} include measurable impact).`, good: true };
+}
+
 // Experience Form List
 function renderExperienceFormList() {
   const container = document.getElementById('experienceListContainer');
   if (!container) return;
   container.innerHTML = '';
 
+  const total = resumeState.experience.length;
   resumeState.experience.forEach((exp, idx) => {
     const card = document.createElement('div');
     card.className = 'item-card';
+    const quality = evaluateBulletsQuality(exp.highlights);
     card.innerHTML = `
       <div class="item-card-header">
         <span class="item-card-title">Position #${idx + 1}</span>
-        <button type="button" class="btn-remove-item" data-remove-exp="${idx}">✕ Remove</button>
+        ${renderCardActionsHtml('exp', idx, total)}
       </div>
       <div class="form-grid-2">
         <div class="form-group">
@@ -324,6 +363,7 @@ function renderExperienceFormList() {
       <div class="form-group" style="margin-bottom:0;">
         <label class="form-label">Key Accomplishments (One bullet per line)</label>
         <textarea class="form-textarea exp-bullets" placeholder="• Spearheaded feature migration, boosting uptime by 25%">${escapeHtml((exp.highlights || []).join('\n'))}</textarea>
+        <div class="bullet-quality-hint ${quality.good ? 'good' : ''}">${escapeHtml(quality.text)}</div>
         <div class="par-tip-box">
           <strong>💡 Pro Tip (CAR Principle):</strong> Use Action Verb + Context + Quantifiable Metric (e.g. "Optimized API latency by 35% across 200k daily users").
         </div>
@@ -353,10 +393,19 @@ function renderExperienceFormList() {
       handleDataChange();
     });
 
+    const hintEl = card.querySelector('.bullet-quality-hint');
     card.querySelector('.exp-bullets').addEventListener('input', (e) => {
       exp.highlights = e.target.value.split('\n').filter(b => b.trim() !== '');
+      if (hintEl) {
+        const q = evaluateBulletsQuality(exp.highlights);
+        hintEl.textContent = q.text;
+        hintEl.classList.toggle('good', q.good);
+      }
       handleDataChange();
     });
+
+    card.querySelector('[data-move-up-exp]')?.addEventListener('click', () => moveArrayItem(resumeState.experience, idx, -1, renderExperienceFormList));
+    card.querySelector('[data-move-down-exp]')?.addEventListener('click', () => moveArrayItem(resumeState.experience, idx, 1, renderExperienceFormList));
 
     card.querySelector('[data-remove-exp]').addEventListener('click', () => {
       resumeState.experience.splice(idx, 1);
@@ -380,7 +429,7 @@ function renderEducationFormList() {
     card.innerHTML = `
       <div class="item-card-header">
         <span class="item-card-title">Degree #${idx + 1}</span>
-        <button type="button" class="btn-remove-item" data-remove-edu="${idx}">✕ Remove</button>
+        ${renderCardActionsHtml('edu', idx, resumeState.education.length)}
       </div>
       <div class="form-grid-2">
         <div class="form-group">
@@ -408,6 +457,8 @@ function renderEducationFormList() {
     card.querySelector('.edu-school').addEventListener('input', (e) => { edu.institution = e.target.value; handleDataChange(); });
     card.querySelector('.edu-dates').addEventListener('input', (e) => { edu.end_date = e.target.value; handleDataChange(); });
     card.querySelector('.edu-gpa').addEventListener('input', (e) => { edu.grade_or_gpa = e.target.value; handleDataChange(); });
+    card.querySelector('[data-move-up-edu]')?.addEventListener('click', () => moveArrayItem(resumeState.education, idx, -1, renderEducationFormList));
+    card.querySelector('[data-move-down-edu]')?.addEventListener('click', () => moveArrayItem(resumeState.education, idx, 1, renderEducationFormList));
     card.querySelector('[data-remove-edu]').addEventListener('click', () => {
       resumeState.education.splice(idx, 1);
       renderEducationFormList();
@@ -430,7 +481,7 @@ function renderProjectsFormList() {
     card.innerHTML = `
       <div class="item-card-header">
         <span class="item-card-title">Project #${idx + 1}</span>
-        <button type="button" class="btn-remove-item" data-remove-proj="${idx}">✕ Remove</button>
+        ${renderCardActionsHtml('proj', idx, resumeState.projects.length)}
       </div>
       <div class="form-grid-2">
         <div class="form-group">
@@ -466,6 +517,8 @@ function renderProjectsFormList() {
       proj.highlights = e.target.value.split('\n').filter(b => b.trim() !== '');
       handleDataChange();
     });
+    card.querySelector('[data-move-up-proj]')?.addEventListener('click', () => moveArrayItem(resumeState.projects, idx, -1, renderProjectsFormList));
+    card.querySelector('[data-move-down-proj]')?.addEventListener('click', () => moveArrayItem(resumeState.projects, idx, 1, renderProjectsFormList));
     card.querySelector('[data-remove-proj]').addEventListener('click', () => {
       resumeState.projects.splice(idx, 1);
       renderProjectsFormList();
@@ -488,7 +541,7 @@ function renderCertificationsFormList() {
     card.innerHTML = `
       <div class="item-card-header">
         <span class="item-card-title">Credential #${idx + 1}</span>
-        <button type="button" class="btn-remove-item" data-remove-cert="${idx}">✕ Remove</button>
+        ${renderCardActionsHtml('cert', idx, resumeState.certifications.length)}
       </div>
       <div class="form-grid-2" style="margin-bottom:0;">
         <div class="form-group">
@@ -504,6 +557,8 @@ function renderCertificationsFormList() {
 
     card.querySelector('.cert-name').addEventListener('input', (e) => { cert.name = e.target.value; handleDataChange(); });
     card.querySelector('.cert-issuer').addEventListener('input', (e) => { cert.issuer = e.target.value; handleDataChange(); });
+    card.querySelector('[data-move-up-cert]')?.addEventListener('click', () => moveArrayItem(resumeState.certifications, idx, -1, renderCertificationsFormList));
+    card.querySelector('[data-move-down-cert]')?.addEventListener('click', () => moveArrayItem(resumeState.certifications, idx, 1, renderCertificationsFormList));
     card.querySelector('[data-remove-cert]').addEventListener('click', () => {
       resumeState.certifications.splice(idx, 1);
       renderCertificationsFormList();
@@ -526,7 +581,7 @@ function renderAchievementsFormList() {
     card.innerHTML = `
       <div class="item-card-header">
         <span class="item-card-title">Honor #${idx + 1}</span>
-        <button type="button" class="btn-remove-item" data-remove-ach="${idx}">✕ Remove</button>
+        ${renderCardActionsHtml('ach', idx, resumeState.achievements.length)}
       </div>
       <div class="form-grid-2">
         <div class="form-group">
@@ -547,6 +602,8 @@ function renderAchievementsFormList() {
     card.querySelector('.ach-title').addEventListener('input', (e) => { ach.title = e.target.value; handleDataChange(); });
     card.querySelector('.ach-org').addEventListener('input', (e) => { ach.organization = e.target.value; handleDataChange(); });
     card.querySelector('.ach-desc').addEventListener('input', (e) => { ach.description = e.target.value; handleDataChange(); });
+    card.querySelector('[data-move-up-ach]')?.addEventListener('click', () => moveArrayItem(resumeState.achievements, idx, -1, renderAchievementsFormList));
+    card.querySelector('[data-move-down-ach]')?.addEventListener('click', () => moveArrayItem(resumeState.achievements, idx, 1, renderAchievementsFormList));
     card.querySelector('[data-remove-ach]').addEventListener('click', () => {
       resumeState.achievements.splice(idx, 1);
       renderAchievementsFormList();
@@ -608,8 +665,9 @@ function renderLivePreview() {
         <div class="doc-entry">
           <div class="doc-entry-row">
             <span class="doc-entry-bold">${escapeHtml(exp.position)}</span>
+            ${dateStr ? `<span class="doc-inline-date">${escapeHtml(dateStr)}</span>` : ''}
           </div>
-          <div class="doc-entry-sub">${escapeHtml(exp.company)}${exp.location ? ` · ${escapeHtml(exp.location)}` : ''}${dateStr ? ` · <span class="doc-inline-date">${escapeHtml(dateStr)}</span>` : ''}</div>
+          <div class="doc-entry-sub">${escapeHtml(exp.company)}${exp.location ? ` · ${escapeHtml(exp.location)}` : ''}</div>
           ${exp.highlights && exp.highlights.length > 0 ? `
             <ul class="doc-bullets">
               ${exp.highlights.map(h => `<li>${escapeHtml(h)}</li>`).join('')}
@@ -647,12 +705,28 @@ function renderLivePreview() {
 
   // Skills
   if (resumeState.skills && resumeState.skills.trim()) {
-    html += `
-      <section class="doc-section">
-        <div class="doc-sec-title">Core Competencies & Technical Skills</div>
-        <p class="doc-p" style="font-weight:500;">${escapeHtml(resumeState.skills)}</p>
-      </section>
-    `;
+    const skillLines = parseSkillLines(resumeState.skills);
+    const hasCategories = skillLines.length > 1 || skillLines.some(s => s.category);
+    if (hasCategories) {
+      html += `
+        <section class="doc-section">
+          <div class="doc-sec-title">Core Competencies & Technical Skills</div>
+          <ul class="doc-skills-list">
+            ${skillLines.map(s => s.category
+              ? `<li><strong>${escapeHtml(s.category)}:</strong> ${escapeHtml(s.items)}</li>`
+              : `<li>${escapeHtml(s.items)}</li>`
+            ).join('')}
+          </ul>
+        </section>
+      `;
+    } else {
+      html += `
+        <section class="doc-section">
+          <div class="doc-sec-title">Core Competencies & Technical Skills</div>
+          <p class="doc-p" style="font-weight:500;">${escapeHtml(resumeState.skills)}</p>
+        </section>
+      `;
+    }
   }
 
   // Education
@@ -660,12 +734,15 @@ function renderLivePreview() {
     html += `<section class="doc-section"><div class="doc-sec-title">Education</div>`;
     resumeState.education.forEach(edu => {
       if (!edu.degree && !edu.institution) return;
+      const eduTitle = edu.field_of_study ? `${edu.degree} in ${edu.field_of_study}` : edu.degree;
+      const eduDate = [edu.start_date, edu.end_date].filter(Boolean).join(' – ');
       html += `
         <div class="doc-entry">
           <div class="doc-entry-row">
-            <span class="doc-entry-bold">${escapeHtml(edu.degree)}</span>
+            <span class="doc-entry-bold">${escapeHtml(eduTitle)}</span>
+            ${eduDate ? `<span class="doc-inline-date">${escapeHtml(eduDate)}</span>` : ''}
           </div>
-          <div class="doc-entry-sub">${escapeHtml(edu.institution)}${edu.end_date ? ` · <span class="doc-inline-date">${escapeHtml(edu.end_date)}</span>` : ''}${edu.grade_or_gpa ? ` · ${escapeHtml(edu.grade_or_gpa)}` : ''}</div>
+          <div class="doc-entry-sub">${escapeHtml(edu.institution)}${edu.grade_or_gpa ? ` · ${escapeHtml(edu.grade_or_gpa)}` : ''}</div>
         </div>
       `;
     });
@@ -693,6 +770,16 @@ function renderLivePreview() {
   }
 
   sheet.innerHTML = html;
+  updatePageCountIndicator(sheet);
+}
+
+function updatePageCountIndicator(sheet) {
+  const badge = document.getElementById('pageCountBadge');
+  if (!badge || !sheet) return;
+  // A4 height at 96 DPI is ~1122px
+  const pages = Math.max(1, Math.ceil(sheet.scrollHeight / 1122));
+  badge.textContent = pages === 1 ? '~1 Page' : `~${pages} Pages`;
+  badge.classList.toggle('multi-page', pages > 1);
 }
 
 /* -------------------------------------------------------------------------
@@ -706,6 +793,11 @@ function initHistoryControls() {
   if (btnRedo) btnRedo.addEventListener('click', performRedo);
 
   document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      document.getElementById('btnExportJson')?.click();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       if (e.shiftKey) {
         e.preventDefault();
@@ -910,6 +1002,27 @@ function initPDFExport() {
     });
   }
 
+  // New Blank button
+  document.getElementById('btnNewBlank')?.addEventListener('click', () => {
+    if (confirm("Start a fresh blank resume? Your current form fields will be cleared.")) {
+      resumeState = {
+        selected_theme: resumeState.selected_theme || 'modern',
+        contact: { full_name: '', headline: '', email: '', phone: '', location: '', linkedin: '', github: '', website: '' },
+        summary: '',
+        experience: [],
+        education: [],
+        projects: [],
+        skills: '',
+        certifications: [],
+        achievements: []
+      };
+      populateFormFromState();
+      handleDataChange();
+      pushHistorySnapshot();
+      showToast('Started a fresh blank resume.');
+    }
+  });
+
   // Sample Profile button
   document.getElementById('btnLoadSample')?.addEventListener('click', () => {
     if (confirm("Load the pre-configured executive tech profile? Your current unsaved form fields will be replaced.")) {
@@ -917,19 +1030,87 @@ function initPDFExport() {
       populateFormFromState();
       handleDataChange();
       pushHistorySnapshot();
+      showToast('Loaded executive sample profile.');
     }
   });
+
+  // Load JSON draft
+  const btnImportJson = document.getElementById('btnImportJson');
+  const inputImportJson = document.getElementById('inputImportJson');
+  if (btnImportJson && inputImportJson) {
+    btnImportJson.addEventListener('click', () => {
+      inputImportJson.value = '';
+      inputImportJson.click();
+    });
+
+    inputImportJson.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error("Invalid resume JSON format.");
+        }
+
+        resumeState = {
+          selected_theme: ['modern', 'classic', 'minimalist', 'creative'].includes(parsed.selected_theme)
+            ? parsed.selected_theme
+            : 'modern',
+          contact: (parsed.contact && typeof parsed.contact === 'object') ? parsed.contact : {},
+          summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+          skills: Array.isArray(parsed.skills)
+            ? (parsed.skills.some(s => String(s).includes(':')) ? parsed.skills.join('\n') : parsed.skills.join(', '))
+            : (parsed.skills && typeof parsed.skills === 'object'
+              ? Object.entries(parsed.skills).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('\n')
+              : (typeof parsed.skills === 'string' ? parsed.skills : '')),
+          experience: Array.isArray(parsed.experience) ? parsed.experience : [],
+          education: Array.isArray(parsed.education) ? parsed.education : [],
+          projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+          certifications: Array.isArray(parsed.certifications) ? parsed.certifications : [],
+          achievements: Array.isArray(parsed.achievements) ? parsed.achievements : []
+        };
+
+        populateFormFromState();
+        handleDataChange();
+        pushHistorySnapshot();
+        showToast(`Loaded ${file.name}`, 'success');
+      } catch (err) {
+        showToast(`Could not load JSON draft: ${err.message || 'Invalid JSON file.'}`, 'error');
+      }
+    });
+  }
 
   // Export JSON draft
   document.getElementById('btnExportJson')?.addEventListener('click', () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(resumeState, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `${(resumeState.contact.full_name || 'Resume').replace(/\s+/g, '_')}_Draft.json`);
+    const fileName = `${(resumeState.contact.full_name || 'Resume').replace(/\s+/g, '_')}_Draft.json`;
+    downloadAnchor.setAttribute("download", fileName);
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
+    showToast(`Exported ${fileName}`, 'success');
   });
+}
+
+function parseSkillLines(skillsText) {
+  return String(skillsText || '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => {
+      const colonIdx = line.indexOf(':');
+      if (colonIdx > 0 && colonIdx < line.length - 1) {
+        return {
+          category: line.slice(0, colonIdx).trim(),
+          items: line.slice(colonIdx + 1).trim()
+        };
+      }
+      return { category: '', items: line };
+    });
 }
 
 function escapeHtml(str) {
@@ -1086,6 +1267,10 @@ function exportResumeToDocx() {
   const c = resumeState.contact || {};
   const fullName = c.full_name || 'Resume';
   const headline = c.headline || '';
+  const isModern = (resumeState.selected_theme || 'modern') === 'modern';
+  const accentHex = isModern ? '1E40AF' : 'B87333';
+  const headingColor = isModern ? '1E40AF' : '18181B';
+  const alignVal = isModern ? 'left' : 'center';
   
   const contactsList = [c.email, c.phone, c.location, c.linkedin, c.github, c.website].filter(Boolean);
   const contactsStr = contactsList.join('   •   ');
@@ -1095,16 +1280,16 @@ function exportResumeToDocx() {
   // 1. Header (Name, Headline, Contacts)
   bodyXml += `
     <w:p>
-      <w:pPr><w:jc w:val="center"/><w:spacing w:after="80"/></w:pPr>
-      <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="44"/><w:color w:val="18181B"/></w:rPr><w:t>${escapeXml(fullName)}</w:t></w:r>
+      <w:pPr><w:jc w:val="${alignVal}"/><w:spacing w:after="80"/></w:pPr>
+      <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="44"/><w:color w:val="0F172A"/></w:rPr><w:t>${escapeXml(fullName)}</w:t></w:r>
     </w:p>
   `;
 
   if (headline) {
     bodyXml += `
       <w:p>
-        <w:pPr><w:jc w:val="center"/><w:spacing w:after="100"/></w:pPr>
-        <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="22"/><w:color w:val="B87333"/></w:rPr><w:t>${escapeXml(headline)}</w:t></w:r>
+        <w:pPr><w:jc w:val="${alignVal}"/><w:spacing w:after="100"/></w:pPr>
+        <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="22"/><w:color w:val="${accentHex}"/></w:rPr><w:t>${escapeXml(headline)}</w:t></w:r>
       </w:p>
     `;
   }
@@ -1112,8 +1297,8 @@ function exportResumeToDocx() {
   if (contactsStr) {
     bodyXml += `
       <w:p>
-        <w:pPr><w:jc w:val="center"/><w:spacing w:after="220"/><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="8" w:color="18181B"/></w:pBdr></w:pPr>
-        <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="18"/><w:color w:val="52525B"/></w:rPr><w:t>${escapeXml(contactsStr)}</w:t></w:r>
+        <w:pPr><w:jc w:val="${alignVal}"/><w:spacing w:after="220"/><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="8" w:color="CBD5E1"/></w:pBdr></w:pPr>
+        <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="18"/><w:color w:val="475569"/></w:rPr><w:t>${escapeXml(contactsStr)}</w:t></w:r>
       </w:p>
     `;
   }
@@ -1121,8 +1306,8 @@ function exportResumeToDocx() {
   function addSecHeading(title) {
     return `
       <w:p>
-        <w:pPr><w:spacing w:before="240" w:after="80"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="B87333"/></w:pBdr></w:pPr>
-        <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:caps/><w:sz w:val="22"/><w:color w:val="18181B"/></w:rPr><w:t>${escapeXml(title)}</w:t></w:r>
+        <w:pPr><w:spacing w:before="240" w:after="80"/><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="4" w:color="${accentHex}"/></w:pBdr></w:pPr>
+        <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:caps/><w:sz w:val="22"/><w:color w:val="${headingColor}"/></w:rPr><w:t>${escapeXml(title)}</w:t></w:r>
       </w:p>
     `;
   }
@@ -1144,16 +1329,16 @@ function exportResumeToDocx() {
     resumeState.experience.forEach(exp => {
       if (!exp.position && !exp.company) return;
       const dateStr = [exp.start_date, exp.is_current ? 'Present' : exp.end_date].filter(Boolean).join(' – ');
-      const sub = [exp.company, exp.location, dateStr].filter(Boolean).join(' · ');
+      const sub = [exp.company, exp.location].filter(Boolean).join(' · ');
 
       bodyXml += `
         <w:p>
-          <w:pPr><w:spacing w:before="120" w:after="30"/></w:pPr>
-          <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="21"/><w:color w:val="18181B"/></w:rPr><w:t>${escapeXml(exp.position)}</w:t></w:r>
+          <w:pPr><w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs><w:spacing w:before="120" w:after="30"/></w:pPr>
+          <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="21"/><w:color w:val="0F172A"/></w:rPr><w:t>${escapeXml(exp.position)}</w:t></w:r>${dateStr ? `<w:r><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:i/><w:sz w:val="18"/><w:color w:val="64748B"/></w:rPr><w:t>${escapeXml(dateStr)}</w:t></w:r>` : ''}
         </w:p>
         <w:p>
           <w:pPr><w:spacing w:after="80"/></w:pPr>
-          <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:i/><w:sz w:val="19"/><w:color w:val="52525B"/></w:rPr><w:t>${escapeXml(sub)}</w:t></w:r>
+          <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="19"/><w:color w:val="475569"/></w:rPr><w:t>${escapeXml(sub)}</w:t></w:r>
         </w:p>
       `;
 
@@ -1216,12 +1401,19 @@ function exportResumeToDocx() {
   // 5. Skills
   if (resumeState.skills && resumeState.skills.trim()) {
     bodyXml += addSecHeading('Core Competencies & Skills');
-    bodyXml += `
-      <w:p>
-        <w:pPr><w:spacing w:after="160"/></w:pPr>
-        <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="20"/><w:color w:val="27272A"/></w:rPr><w:t>${escapeXml(resumeState.skills)}</w:t></w:r>
-      </w:p>
-    `;
+    const skillLines = parseSkillLines(resumeState.skills);
+    skillLines.forEach((s, idx) => {
+      const afterSpacing = idx === skillLines.length - 1 ? 160 : 60;
+      const prefix = s.category
+        ? `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="20"/><w:color w:val="09090B"/></w:rPr><w:t xml:space="preserve">• ${escapeXml(s.category)}: </w:t></w:r>`
+        : (skillLines.length > 1 ? `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="20"/><w:color w:val="27272A"/></w:rPr><w:t xml:space="preserve">• </w:t></w:r>` : '');
+      bodyXml += `
+        <w:p>
+          <w:pPr><w:spacing w:after="${afterSpacing}"/></w:pPr>
+          ${prefix}<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="20"/><w:color w:val="27272A"/></w:rPr><w:t>${escapeXml(s.items)}</w:t></w:r>
+        </w:p>
+      `;
+    });
   }
 
   // 6. Education
@@ -1229,15 +1421,17 @@ function exportResumeToDocx() {
     bodyXml += addSecHeading('Education');
     resumeState.education.forEach(edu => {
       if (!edu.degree && !edu.institution) return;
-      const sub = [edu.institution, edu.end_date, edu.grade_or_gpa].filter(Boolean).join(' · ');
+      const eduTitle = edu.field_of_study ? `${edu.degree} in ${edu.field_of_study}` : edu.degree;
+      const eduDate = [edu.start_date, edu.end_date].filter(Boolean).join(' – ');
+      const sub = [edu.institution, edu.grade_or_gpa].filter(Boolean).join(' · ');
       bodyXml += `
         <w:p>
-          <w:pPr><w:spacing w:before="100" w:after="30"/></w:pPr>
-          <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="21"/><w:color w:val="18181B"/></w:rPr><w:t>${escapeXml(edu.degree)}</w:t></w:r>
+          <w:pPr><w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs><w:spacing w:before="100" w:after="30"/></w:pPr>
+          <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="21"/><w:color w:val="0F172A"/></w:rPr><w:t>${escapeXml(eduTitle)}</w:t></w:r>${eduDate ? `<w:r><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:i/><w:sz w:val="18"/><w:color w:val="64748B"/></w:rPr><w:t>${escapeXml(eduDate)}</w:t></w:r>` : ''}
         </w:p>
         <w:p>
           <w:pPr><w:spacing w:after="80"/></w:pPr>
-          <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="19"/><w:color w:val="52525B"/></w:rPr><w:t>${escapeXml(sub)}</w:t></w:r>
+          <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="19"/><w:color w:val="475569"/></w:rPr><w:t>${escapeXml(sub)}</w:t></w:r>
         </w:p>
       `;
     });
@@ -1336,4 +1530,185 @@ function exportResumeToDocx() {
     downloadAnchor.remove();
     URL.revokeObjectURL(downloadAnchor.href);
   }, 1000);
+  showToast(`Exported ${filename}`, 'success');
+}
+
+/* -------------------------------------------------------------------------
+ * 12. Toast Notifications & Offline Advisors (Job Matcher & Action Verbs)
+ * ------------------------------------------------------------------------- */
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `studio-toast ${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 220);
+  }, 3000);
+}
+
+const ACTION_VERBS_BY_CATEGORY = {
+  'Systems & Infrastructure': ['Administered', 'Provisioned', 'Configured', 'Hardened', 'Deployed', 'Migrated', 'Maintained', 'Standardized', 'Virtualised', 'Integrated'],
+  'Automation & Engineering': ['Engineered', 'Automated', 'Architected', 'Scripted', 'Built', 'Streamlined', 'Orchestrated', 'Developed', 'Implemented', 'Refactored'],
+  'Troubleshooting & Support': ['Troubleshot', 'Resolved', 'Diagnosed', 'Remediated', 'Escalated', 'Restored', 'Investigated', 'Audited', 'Stabilized', 'Delivered'],
+  'Optimization & Leadership': ['Reduced', 'Accelerated', 'Improved', 'Led', 'Spearheaded', 'Mentored', 'Coordinated', 'Partnered', 'Documented', 'Enforced']
+};
+
+const JD_STOPWORDS = new Set([
+  'about', 'above', 'after', 'again', 'against', 'all', 'also', 'and', 'any', 'are', 'as', 'at',
+  'be', 'because', 'been', 'before', 'being', 'below', 'between', 'both', 'but', 'by', 'can',
+  'could', 'did', 'do', 'does', 'doing', 'down', 'during', 'each', 'few', 'for', 'from', 'further',
+  'had', 'has', 'have', 'having', 'he', 'her', 'here', 'hers', 'herself', 'him', 'himself', 'his',
+  'how', 'if', 'in', 'into', 'is', 'it', 'its', 'itself', 'just', 'more', 'most', 'must', 'my',
+  'need', 'no', 'nor', 'not', 'now', 'of', 'off', 'on', 'once', 'only', 'or', 'other', 'our',
+  'ours', 'out', 'over', 'own', 'role', 'same', 'she', 'should', 'so', 'some', 'such', 'team',
+  'than', 'that', 'the', 'their', 'theirs', 'them', 'themselves', 'then', 'there', 'these', 'they',
+  'this', 'those', 'through', 'to', 'too', 'under', 'until', 'up', 'very', 'was', 'we', 'were',
+  'what', 'when', 'where', 'which', 'while', 'who', 'whom', 'why', 'will', 'with', 'work', 'working',
+  'would', 'you', 'your', 'yours', 'years', 'experience', 'skills', 'ability', 'strong', 'good',
+  'knowledge', 'using', 'including', 'within', 'across', 'support', 'required', 'preferred'
+]);
+
+function extractResumeSearchText() {
+  const c = resumeState.contact || {};
+  const parts = [
+    c.headline || '',
+    resumeState.summary || '',
+    resumeState.skills || '',
+    ...(resumeState.experience || []).flatMap(e => [e.position, e.company, ...(e.highlights || [])]),
+    ...(resumeState.projects || []).flatMap(p => [p.name, p.role, p.technologies, ...(p.highlights || [])]),
+    ...(resumeState.certifications || []).map(cert => `${cert.name} ${cert.issuer}`)
+  ];
+  return parts.join(' ').toLowerCase();
+}
+
+function runOfflineJobMatch(jdText) {
+  const tokens = (jdText.toLowerCase().match(/[a-z0-9][a-z0-9+#./-]{1,}/g) || [])
+    .filter(tok => tok.length >= 2 && !JD_STOPWORDS.has(tok) && !/^\d+$/.test(tok));
+
+  const freq = new Map();
+  tokens.forEach(tok => freq.set(tok, (freq.get(tok) || 0) + 1));
+
+  const rankedKeywords = Array.from(freq.entries())
+    .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)
+    .slice(0, 30)
+    .map(([kw]) => kw);
+
+  const resumeText = extractResumeSearchText();
+  const matched = [];
+  const missing = [];
+
+  rankedKeywords.forEach(kw => {
+    if (resumeText.includes(kw)) {
+      matched.push(kw);
+    } else {
+      missing.push(kw);
+    }
+  });
+
+  const score = rankedKeywords.length > 0 ? Math.round((matched.length / rankedKeywords.length) * 100) : 0;
+  return { score, matched, missing };
+}
+
+function initAdvisors() {
+  const modalJob = document.getElementById('modalJobMatcher');
+  const modalVerbs = document.getElementById('modalVerbLibrary');
+
+  const openModal = (el) => { if (el) el.hidden = false; };
+  const closeModal = (el) => { if (el) el.hidden = true; };
+
+  document.getElementById('btnJobMatcher')?.addEventListener('click', () => openModal(modalJob));
+  document.getElementById('btnVerbLibrary')?.addEventListener('click', () => {
+    renderVerbCategories(document.getElementById('inVerbSearch')?.value || '');
+    openModal(modalVerbs);
+  });
+
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(document.getElementById(btn.dataset.closeModal)));
+  });
+
+  [modalJob, modalVerbs].forEach(backdrop => {
+    backdrop?.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeModal(backdrop);
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeModal(modalJob);
+      closeModal(modalVerbs);
+    }
+  });
+
+  document.getElementById('btnRunJobMatch')?.addEventListener('click', () => {
+    const jdText = document.getElementById('inJobDescription')?.value || '';
+    if (!jdText.trim()) {
+      showToast('Paste a job description first.', 'error');
+      return;
+    }
+
+    const { score, matched, missing } = runOfflineJobMatch(jdText);
+    const scorePill = document.getElementById('jobMatchScorePill');
+    const resultsWrap = document.getElementById('jobMatchResults');
+    const matchedList = document.getElementById('matchedKeywordsList');
+    const missingList = document.getElementById('missingKeywordsList');
+
+    if (scorePill) {
+      scorePill.textContent = `Match Score: ${score}% (${matched.length}/${matched.length + missing.length})`;
+      scorePill.hidden = false;
+    }
+    if (resultsWrap) resultsWrap.hidden = false;
+
+    document.getElementById('matchedCount').textContent = matched.length;
+    document.getElementById('missingCount').textContent = missing.length;
+
+    if (matchedList) {
+      matchedList.innerHTML = matched.map(kw => `<span class="kw-chip matched">${escapeHtml(kw)}</span>`).join('');
+    }
+    if (missingList) {
+      missingList.innerHTML = missing.map(kw => `<span class="kw-chip missing">${escapeHtml(kw)}</span>`).join('');
+    }
+  });
+
+  const verbSearch = document.getElementById('inVerbSearch');
+  verbSearch?.addEventListener('input', () => renderVerbCategories(verbSearch.value));
+}
+
+function renderVerbCategories(filterText) {
+  const wrap = document.getElementById('verbCategoriesWrap');
+  if (!wrap) return;
+  const query = String(filterText || '').trim().toLowerCase();
+  wrap.innerHTML = '';
+
+  Object.entries(ACTION_VERBS_BY_CATEGORY).forEach(([cat, verbs]) => {
+    const filtered = query ? verbs.filter(v => v.toLowerCase().includes(query)) : verbs;
+    if (filtered.length === 0) return;
+
+    const section = document.createElement('div');
+    section.innerHTML = `
+      <div class="verb-cat-title">${escapeHtml(cat)}</div>
+      <div class="keyword-chip-wrap">
+        ${filtered.map(v => `<button type="button" class="verb-chip-btn" data-verb="${escapeHtml(v)}">${escapeHtml(v)}</button>`).join('')}
+      </div>
+    `;
+
+    section.querySelectorAll('.verb-chip-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const verb = btn.dataset.verb;
+        try {
+          await navigator.clipboard.writeText(verb);
+          showToast(`Copied "${verb}" to clipboard`, 'success');
+        } catch {
+          showToast(`Selected verb: ${verb}`);
+        }
+      });
+    });
+
+    wrap.appendChild(section);
+  });
 }
